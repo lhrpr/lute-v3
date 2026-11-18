@@ -66,7 +66,30 @@ def create_lute_app(datapath, dbname="lute.db", output_func=None):
     app = create_app(config_path, output_func=output_func)
     with app.app_context():
         data_initialization(db.session, output_func)
+        _point_backups_at(datapath)
     return app
+
+
+def _point_backups_at(datapath):
+    """
+    Keep the backup_dir setting on <datapath>/backups, and make sure it exists.
+
+    Lute saves backup_dir once, on first run, and never creates the folder
+    (on the desktop the user picks one).  Inside an app container both go
+    wrong: the folder is missing, and the saved path goes stale when iOS
+    moves the container on reinstall.  Backups were never offered while the
+    library was the demo one, so this only surfaced once a real library
+    arrived (e.g. by sync), as "BACKUP ERROR: Missing directory".
+    """
+    # pylint: disable=import-outside-toplevel
+    from lute.models.repositories import UserSettingRepository
+
+    backup_dir = os.path.join(datapath, "backups")
+    os.makedirs(backup_dir, exist_ok=True)
+    repo = UserSettingRepository(db.session)
+    if repo.get_value("backup_dir") != backup_dir:
+        repo.set_value("backup_dir", backup_dir)
+        db.session.commit()
 
 
 def find_free_port(host=DEFAULT_HOST):

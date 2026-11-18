@@ -74,7 +74,16 @@ def index():
         last_sync=engine.get_state(s, "last_sync"),
         bootstrapped=engine.get_state(s, "pull_cursor") is not None,
         last_run=last_run,
+        saved=request.args.get("saved") == "1",
     )
+
+
+def _normalized_url(url):
+    "The hub address, with https:// added if no scheme was typed."
+    url = url.strip().rstrip("/")
+    if url and "://" not in url:
+        url = f"https://{url}"
+    return url
 
 
 @bp.route("/settings", methods=["POST"])
@@ -83,7 +92,7 @@ def save_settings():
     s = db.session
     old = SyncConfig.load(s)
     config = SyncConfig(
-        url=request.form.get("url", ""),
+        url=_normalized_url(request.form.get("url", "")),
         user=request.form.get("user", ""),
         # Blank keeps the saved password, so it needn't be shown in the form.
         password=request.form.get("password", "") or old.password,
@@ -94,7 +103,7 @@ def save_settings():
         # A different hub has a different log: start over with a bootstrap.
         engine.set_state(s, "pull_cursor", None)
     config.save(s)
-    return redirect(url_for("sync.index"))
+    return redirect(url_for("sync.index", saved=1))
 
 
 @bp.route("/run", methods=["POST"])

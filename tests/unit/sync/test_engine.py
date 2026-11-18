@@ -241,3 +241,25 @@ def test_snapshot_round_trip(english, clean_log):
     db.session.commit()
     _device_apply(changes)
     assert _row("hi")[:2] == (3, "x")
+
+
+def test_syncing_device_has_no_local_backups(app_context):
+    "A device with a sync server set reports backups off, settings untouched."
+    # pylint: disable=import-outside-toplevel
+    from lute.models.repositories import UserSettingRepository
+
+    repo = UserSettingRepository(db.session)
+    repo.set_value("backup_enabled", True)
+    repo.set_value("backup_auto", True)
+    db.session.commit()
+    assert repo.get_backup_settings().backup_enabled is True
+
+    engine.set_state(db.session, "sync_url", "https://hub.example")
+    db.session.commit()
+    bs = repo.get_backup_settings()
+    assert (bs.backup_enabled, bs.backup_auto, bs.backup_warn) == (False, False, False)
+    assert repo.get_value("backup_enabled") in (1, "1", "y", True, "True")
+
+    engine.set_state(db.session, "sync_url", None)
+    db.session.commit()
+    assert repo.get_backup_settings().backup_enabled is True

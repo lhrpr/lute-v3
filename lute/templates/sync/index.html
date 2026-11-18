@@ -11,11 +11,16 @@
   and can be edited offline in between.  Settings aren't synced.
 </p>
 
+{% if saved %}
+<div class="flash-notice">Saved.</div>
+{% endif %}
+
 <form method="POST" action="{{ url_for('sync.save_settings') }}">
   <table class="settingstable">
     <tr>
       <td><label for="url">Server</label></td>
-      <td><input type="url" id="url" name="url" size="45"
+      <td><input type="text" id="url" name="url" size="45" inputmode="url"
+                 autocapitalize="off" autocorrect="off" spellcheck="false"
                  placeholder="https://lute.example.up.railway.app"
                  value="{{ config.url }}"></td>
     </tr>
@@ -42,6 +47,10 @@
 </form>
 
 {% if config.enabled %}
+<p>Local backups are off on this device while it syncs: the library lives on
+  the server, which is what gets backed up.  Removing the server turns them
+  back on.</p>
+
 <h2>Status</h2>
 <p>
   {% if not bootstrapped %}

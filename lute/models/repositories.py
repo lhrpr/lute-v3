@@ -101,7 +101,26 @@ class UserSettingRepository(SettingRepositoryBase):
         bs.backup_dir = self.get_value("backup_dir")
         bs.backup_count = int(self.get_value("backup_count") or 5)
         bs.last_backup_datetime = self.get_last_backup_datetime()
+        if self._syncs_with_a_server():
+            # A device that syncs keeps no backups of its own: the library
+            # lives on the sync server, which is what gets backed up.  The
+            # stored settings are left alone, so removing the server on the
+            # Sync page brings local backups back as they were.
+            bs.backup_enabled = False
+            bs.backup_auto = False
+            bs.backup_warn = False
         return bs
+
+    def _syncs_with_a_server(self):
+        "True if a sync server is set on the Sync page."
+        try:
+            url = self.session.execute(
+                sqltext("SELECT SsValue FROM syncstate WHERE SsKey = 'sync_url'")
+            ).scalar()
+        except Exception:  # pylint: disable=broad-exception-caught
+            # No syncstate table yet (mid-migration).
+            return False
+        return bool(url)
 
     def get_last_backup_datetime(self):
         "Get the last_backup_datetime as int, or None."
