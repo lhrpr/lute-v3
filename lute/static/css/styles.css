@@ -2458,3 +2458,23 @@ div#termimagesearch span img {
   color: #777;
   margin: 0.3em 0;
 }
+
+/* Reflowing reader (static/js/reflow.js) ==========================
+ * #thetext is a fixed-height window onto #reflow-flow, a multi-column
+ * flow of all loaded pages; one screen of columns shows at a time. */
+
+div#thetext.reflow {
+    overflow: hidden;
+    /* The column setting is read by reflow.js and applied to the flow. */
+    columns: auto !important;
+    column-count: auto !important;
+}
+
+#reflow-flow {
+    column-fill: auto;
+    will-change: transform;
+}
+
+#reflow-flow > section.lute-chunk:first-child > p.lute-chunk-gap {
+    display: none;
+}

@@ -4,6 +4,8 @@
 // TODO refactor: remove js global state!
 
 const domObserver = new MutationObserver((mutationList, observer) => {
+  // The reflowing reader (reflow.js) empties the text while it loads.
+  if (!document.querySelector("#thetext span.textitem")) return;
   incrementFontSize(0);
   incrementLineHeight(0);
   setColumnCount(null);

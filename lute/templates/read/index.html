@@ -8,6 +8,7 @@
 <script type="text/javascript" src="{{ url_for('static', filename='js/resize.js') }}" charset="utf-8" defer></script>
 <script type="text/javascript" src="{{ url_for('static', filename='js/text-options.js') }}" charset="utf-8" defer></script>
 <script type="text/javascript" src="{{ url_for('static', filename='js/dict-tabs.js') }}" charset="utf-8"></script>
+<script type="text/javascript" src="{{ url_for('static', filename='js/reflow.js') }}" charset="utf-8"></script>
 {% if companion %}
 <script type="text/javascript" src="{{ url_for('static', filename='js/parallel-pane.js') }}" charset="utf-8" defer></script>
 {% endif %}
@@ -343,11 +344,15 @@
 
       $(".dictcontainer").css('display', 'none');
 
-      $('#thetext').load(url, function() {
+      const re_mark = function() {
         const re_marked = $(`#${marked_id}`);
         re_marked.removeClass('kwordmarked');
         re_marked.addClass('wordhover');
-      });
+      };
+      if (LuteReflow.active)
+        LuteReflow.refresh(re_mark);
+      else
+        $('#thetext').load(url, re_mark);
     };
   };
 
@@ -400,7 +405,16 @@
       $('div.audio-player-container').show();
     }
 
-    goto_relative_page(0, true);
+    if (LuteReflow.enabled()) {
+      LuteReflow.init().then(function() {
+        prepareTextInteractions();
+        if (have_audio_file())
+          load_player_source();
+      });
+    }
+    else {
+      goto_relative_page(0, true);
+    }
   });
 
   let have_audio_file = function() {
@@ -503,6 +517,10 @@
   readSlider.addEventListener("change", function() { 
     const pagenum = parseInt($('#page_num').val());
     const p = Number(readSlider.value) + 1 - pagenum;
+    if (LuteReflow.active) {
+      LuteReflow.jumpTo(Number(readSlider.value) + 1);
+      return;
+    }
     goto_relative_page(p);
   })
 
@@ -536,6 +554,11 @@
    * to the ajax "success" function worked.  ???
    */
   function goto_relative_page(p, initial_page_load = false) {
+    // With screen-sized pages, "page" navigation moves by screens.
+    if (LuteReflow.active) {
+      LuteReflow.flip(p);
+      return;
+    }
     const bookid = $('#book_id').val();
     const actualPage = getActualPage(p);
 
@@ -607,6 +630,10 @@
 
   // Handle green checkmark in footer.
   function handle_page_done(mark_rest_known = false, next_relative_page = 0) {
+    if (LuteReflow.active) {
+      LuteReflow.done(mark_rest_known, next_relative_page);
+      return;
+    }
     const bookid = $('#book_id').val();
     const pagenum = parseInt($('#page_num').val());
     data = {

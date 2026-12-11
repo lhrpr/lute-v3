@@ -53,6 +53,21 @@ def _find_book(bookid):
     return br.find(bookid)
 
 
+def _render_page_content(paragraphs, pagenum):
+    """
+    Render a page's paragraphs.
+
+    With ?chunk=1 the page is rendered as one chunk of the reflowing
+    reader (see static/js/reflow.js), which holds several pages at once:
+    the chunk is wrapped in a <section>, and its element ids, sentence
+    and paragraph ids and data-order values are made unique per page.
+    """
+    chunk = pagenum if request.args.get("chunk") == "1" else None
+    return render_template(
+        "read/page_content.html", paragraphs=paragraphs, chunk=chunk
+    )
+
+
 @bp.route("/<int:bookid>", methods=["GET"])
 def read(bookid):
     """
@@ -187,7 +202,7 @@ def start_reading(bookid, pagenum):
         return redirect("/", 302)
     service = Service(db.session)
     paragraphs = service.start_reading(book, pagenum)
-    return render_template("read/page_content.html", paragraphs=paragraphs)
+    return _render_page_content(paragraphs, pagenum)
 
 
 @bp.route("/refresh_page/<int:bookid>/<int:pagenum>", methods=["GET"])
@@ -199,7 +214,7 @@ def refresh_page(bookid, pagenum):
         return redirect("/", 302)
     service = Service(db.session)
     paragraphs = service.get_paragraphs(book, pagenum)
-    return render_template("read/page_content.html", paragraphs=paragraphs)
+    return _render_page_content(paragraphs, pagenum)
 
 
 @bp.route("/empty", methods=["GET"])

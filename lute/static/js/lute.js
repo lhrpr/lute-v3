@@ -648,8 +648,12 @@ const LUTE_LEARNING_WORD_SELECTOR = [0, 1, 2, 3, 4, 5]
  * current active/hovered word.  If span_attribute is null, return
  * all. */
 let get_textitems_spans = function(span_attribute) {
-  if (span_attribute == null)
+  if (span_attribute == null) {
+    // "The page" is what's on screen when pages are fitted to the screen.
+    if (typeof LuteReflow !== "undefined" && LuteReflow.active)
+      return LuteReflow.visibleTextItems();
     return $('span.textitem').toArray();
+  }
 
   let elements = $('span.kwordmarked, span.newmultiterm, span.wordhover');
   elements.sort((a, b) => _get_order($(a)) - _get_order($(b)));
@@ -813,7 +817,10 @@ let _update_screen_cursor = function(target) {
   target.addClass('kwordmarked');
   save_curr_data_order(target);
   apply_status_class(target);
-  $(window).scrollTo(target, { axis: 'y', offset: -150 });
+  if (typeof LuteReflow !== "undefined" && LuteReflow.active)
+    LuteReflow.reveal(target[0]);
+  else
+    $(window).scrollTo(target, { axis: 'y', offset: -150 });
   show_term_edit_form(target);
 };
 
@@ -1230,6 +1237,10 @@ function post_bulk_update(updates) {
   };
 
   let reload_text_div = function() {
+    if (typeof LuteReflow !== "undefined" && LuteReflow.active) {
+      LuteReflow.refresh(re_mark_selected_ids);
+      return;
+    }
     const bookid = $('#book_id').val();
     const pagenum = $('#page_num').val();
     const url = `/read/refresh_page/${bookid}/${pagenum}`;

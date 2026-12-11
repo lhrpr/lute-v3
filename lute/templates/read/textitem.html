@@ -1,12 +1,13 @@
-{# Render a read.render.renderable_calculator.TextItem -#}
-<span id="{{ item.span_id }}"
+{# Render a read.render.renderable_calculator.TextItem.
+   id_prefix and order_offset are set by page_content.html. -#}
+<span id="{{ id_prefix }}{{ item.span_id }}"
       class="{{ item.html_class_string }}"
       data-lang-id="{{ item.lang_id }}"
-      data-paragraph-id="{{ item.paragraph_number }}"
-      data-sentence-id="{{ item.sentence_number }}"
+      data-paragraph-id="{{ id_prefix }}{{ item.paragraph_number }}"
+      data-sentence-id="{{ id_prefix }}{{ item.sentence_number }}"
       data-text="{{ item.text }}"
       data-status-class="{{ item.status_class }}"
-      data-order="{{ item.index }}"
+      data-order="{{ item.index + order_offset }}"
       {% if item.wo_id is not none -%}
       data-wid="{{ item.wo_id }}"
       {% endif %}>{{ item.html_display_text | safe }}</span>

@@ -1,10 +1,19 @@
+{#
+  A page's paragraphs.  When "chunk" (the page number) is set, the page
+  is one of several held by the reflowing reader, so everything that must
+  be unique across the reader is prefixed or offset by the page number.
+#}
+{% set id_prefix = ('p%d-' % chunk) if chunk else '' %}
+{% set order_offset = (chunk * 1000000) if chunk else 0 %}
 {% set sentence_id = 1 %}
+
+{% if chunk %}<section class="lute-chunk" data-page="{{ chunk }}">{% endif %}
 
 {% for para in paragraphs %}
 
 <p>
   {% for sentence in para %}
-  <span class="textsentence" id="sent_{{ sentence_id }}">
+  <span class="textsentence" id="{{ id_prefix }}sent_{{ sentence_id }}">
     {# Note: do not add paragraphs between the renders, it messes up some online chinese dictionary tools. #}
     {% for item in sentence %}{% include 'read/textitem.html' %}{% endfor %}
   </span>
@@ -16,6 +25,8 @@
 </p>
 
 {% endfor %}
+
+{% if chunk %}</section>{% endif %}
 
 <script>
   // Defined in lute.js

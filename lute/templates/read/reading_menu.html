@@ -15,6 +15,13 @@
   <input type="checkbox" name="focus" id="focus">
 </div>
 
+<div id="reflow-container">
+  <label for="reflow_toggle">Fit pages to screen</label>
+  <input type="checkbox" name="reflow_toggle" id="reflow_toggle"
+         onchange="LuteReflow.setEnabled(this.checked)">
+  <script>document.getElementById("reflow_toggle").checked = LuteReflow.enabled();</script>
+</div>
+
 <div id="tap_sets_status-container">
   <label for="tap_sets_status">Quick Set Status Mode</label>
   <input type="checkbox" name="tap_sets_status" id="tap_sets_status">
