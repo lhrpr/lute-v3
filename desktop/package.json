@@ -6,12 +6,12 @@
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev",
-    "build": "tauri build --config src-tauri/tauri.bundle.json",
+    "build": "bash scripts/bundle-python.sh && tauri build --config src-tauri/tauri.bundle.json",
     "build:lite": "tauri build",
     "bundle-python": "bash scripts/bundle-python.sh",
     "icon": "tauri icon"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2"
+    "@tauri-apps/cli": "^2.13.1"
   }
 }

@@ -88,7 +88,8 @@ Before compiling it runs `scripts/bundle-python.sh`, which:
 4. leaves it in `src-tauri/python/` (git-ignored), which is bundled into the
    app's resources. The app is about 100 MB.
 
-Run `npm run bundle-python` on its own to rebuild just the Python.
+Run `npm run bundle-python` on its own to rebuild just the Python. (`npm run
+build` runs it first; the release workflow runs it as a separate step.)
 
 The bundled app:
 
@@ -127,6 +128,64 @@ environment with Lute available; point it at one with `LUTE_PYTHON` (and
   Right-click the app → Open (once), or `xattr -dr com.apple.quarantine Lute.app`.
   Proper distribution needs an Apple Developer ID signature + notarization.
 
+## Updates and releases
+
+Release builds check GitHub Releases once at launch
+(`https://github.com/lhrpr/lute-v3/releases/latest/download/latest.json`). If a
+newer version is published, the app asks whether to install it. Choosing
+**Install and restart** downloads the update while Lute keeps running, then
+stops the Lute server, installs and restarts. Dev builds never check; set
+`LUTE_DISABLE_UPDATES=1` to turn the check off in a release build. Your data
+and `lute.yml` live outside the app, so updates don't touch them.
+
+Updates are signed with a key of your own (separate from Apple/Windows code
+signing), and the app refuses any update not signed by it. The app also
+requires the signature to name the version it was signed for
+(`requireSignedVersion`), so an altered `latest.json` can't push an older
+release.
+
+### One-time key setup
+
+```bash
+cd desktop
+npx tauri signer generate -w ~/.tauri/lute-updater.key
+```
+
+It asks for a password. Then:
+
+1. Put the contents of `~/.tauri/lute-updater.key.pub` in
+   `src-tauri/tauri.conf.json` as `plugins.updater.pubkey` (replacing
+   `PUBLIC_KEY_NOT_SET`) and commit it. The public key is safe to publish.
+2. Add two repository secrets (GitHub → Settings → Secrets and variables →
+   Actions): `TAURI_SIGNING_PRIVATE_KEY` with the contents of
+   `~/.tauri/lute-updater.key`, and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+3. Keep a backup of the private key and its password. **If you lose either,
+   installed apps can never update again**; users would have to reinstall a
+   build with a new public key.
+
+### Making a release
+
+```bash
+desktop/scripts/set-version.sh 3.10.4   # lute/__init__.py, tauri.conf.json, Cargo.toml, package.json + locks
+git commit -am "Release 3.10.4"
+git tag v3.10.4
+git push origin HEAD v3.10.4
+```
+
+The `release` workflow (`.github/workflows/release.yml`) checks the tag matches
+the version, builds the self-contained app on macOS (Apple silicon and Intel)
+and Windows, and attaches the installers, the signed updater files and
+`latest.json` to a **draft** release. Check it, then publish it: installed apps
+only see published releases.
+
+Versions must go up: the updater only installs a version newer than the
+running one, so never reuse a number or go backwards. This fork started from
+upstream's 3.10.3; avoid pre-release suffixes like `3.10.4-mod`, which sort
+*below* `3.10.4`.
+
+On macOS the app isn't notarized, so the first install still needs right-click
+→ Open; updates installed by the app itself don't.
+
 ## Connecting to a remote Lute server
 
 Instead of running a local server, the app can connect to a hosted Lute. Set
@@ -160,14 +219,13 @@ security caveats in the Roadmap.
    `http://127.0.0.1:N/`.
 4. Kills the server process when the window closes or the app quits.
 5. Reroutes Lute's `window.open()` dictionary popups to the system browser.
+6. In release builds, checks GitHub Releases for an update (see above).
 
 No changes are made to the Lute Python code; it reuses the existing
 `lute.main` entry point and its `--local` / `--port` flags.
 
 ## Roadmap
 
-- **Auto-update** from GitHub Releases with Tauri's updater, now that the app
-  contains everything it runs.
 - **Bundle MeCab and plugins** into the self-contained build.
 - **Hosted multi-device sync**: run `lute.main` without `--local` (binds
   `0.0.0.0`) behind a reverse proxy with TLS. **Lute has no built-in

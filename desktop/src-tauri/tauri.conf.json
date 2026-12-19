@@ -23,5 +23,17 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "PUBLIC_KEY_NOT_SET",
+      "endpoints": [
+        "https://github.com/lhrpr/lute-v3/releases/latest/download/latest.json"
+      ],
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

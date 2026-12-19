@@ -10,6 +10,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_updater::UpdaterExt;
 
 /// macOS only: WKWebView needs help before `alert()`/`confirm()`/`prompt()` work.
 #[cfg(target_os = "macos")]
@@ -285,6 +287,87 @@ fn show_error(window: &tauri::WebviewWindow, msg: &str) {
     let _ = window.eval(&js);
 }
 
+/// Check GitHub Releases for a newer version of the app and offer to install it.
+///
+/// Runs once at launch, in release builds only; `LUTE_DISABLE_UPDATES=1` turns
+/// it off. Failures (offline, no release yet) are logged and otherwise ignored.
+async fn check_for_update(app: AppHandle) {
+    if cfg!(debug_assertions) || std::env::var("LUTE_DISABLE_UPDATES").is_ok_and(|v| v == "1") {
+        return;
+    }
+
+    let update = match app.updater() {
+        Ok(updater) => match updater.check().await {
+            Ok(Some(update)) => update,
+            Ok(None) => return,
+            Err(e) => {
+                eprintln!("Update check failed: {}", e);
+                return;
+            }
+        },
+        Err(e) => {
+            eprintln!("Updater unavailable: {}", e);
+            return;
+        }
+    };
+
+    let prompt = format!(
+        "Lute {} is available (you have {}).\n\n\
+         Install it now? Lute will restart when it's done.",
+        update.version, update.current_version
+    );
+    let dialog_app = app.clone();
+    app.dialog()
+        .message(prompt)
+        .title("Update available")
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Install and restart".into(),
+            "Later".into(),
+        ))
+        .show(move |install| {
+            if install {
+                tauri::async_runtime::spawn(install_update(dialog_app, update));
+            }
+        });
+}
+
+/// Download `update`, stop the Lute server, install, and restart.
+///
+/// The server keeps running during the download. It must be stopped before
+/// installing: on Windows the installer can't replace the bundled Python's
+/// files while `python.exe` is running.
+async fn install_update(app: AppHandle, update: tauri_plugin_updater::Update) {
+    let bytes = match update.download(|_, _| {}, || {}).await {
+        Ok(b) => b,
+        Err(e) => {
+            update_failed(&app, &format!("The download failed: {}", e));
+            return;
+        }
+    };
+
+    kill_server(&app);
+
+    // On Windows this launches the installer and exits the app; the installer
+    // restarts it. On macOS and Linux it replaces the app in place.
+    if let Err(e) = update.install(bytes) {
+        update_failed(&app, &format!("Installing failed: {}", e));
+        return;
+    }
+    app.restart();
+}
+
+/// Report a failed update. The server may already be stopped, so the app
+/// restarts afterwards to bring it back.
+fn update_failed(app: &AppHandle, msg: &str) {
+    eprintln!("Update failed: {}", msg);
+    let restart_app = app.clone();
+    app.dialog()
+        .message(format!("{}\n\nLute will restart on the current version.", msg))
+        .title("Update failed")
+        .kind(MessageDialogKind::Error)
+        .show(move |_| restart_app.restart());
+}
+
 /// Kill the spawned Lute server, if one is running. Idempotent.
 fn kill_server(app: &AppHandle) {
     SERVER_PID.store(0, Ordering::SeqCst);
@@ -308,6 +391,8 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(ServerProcess(Mutex::new(None)))
         .setup(|app| {
             let handle = app.handle().clone();
@@ -338,6 +423,8 @@ fn main() {
                     close_handle.exit(0);
                 }
             });
+
+            tauri::async_runtime::spawn(check_for_update(handle.clone()));
 
             // Boot the server (or connect to a remote one) off the main thread
             // so the splash window stays responsive.

@@ -103,6 +103,7 @@ fi
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
 cp -RL "$INSTALLED"/. "$OUT_DIR"/
+rm -rf "$WORK_DIR"
 
 echo "==> Checking the bundle runs"
 if [ "$IS_WINDOWS" = 1 ]; then

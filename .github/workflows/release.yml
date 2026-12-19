@@ -1,0 +1,79 @@
+name: release
+
+# Builds the self-contained desktop app for each platform and attaches it,
+# with the signed updater files and latest.json, to a draft GitHub release.
+# Publishing the draft is what makes installed apps offer the update: they
+# read releases/latest/download/latest.json, and "latest" skips drafts.
+#
+# To release: desktop/scripts/set-version.sh X.Y.Z, commit, then
+#   git tag vX.Y.Z && git push origin vX.Y.Z
+#
+# Needs repository secrets TAURI_SIGNING_PRIVATE_KEY and
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD (see desktop/README.md).
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest # Apple silicon
+          - platform: macos-15-intel
+          - platform: windows-latest
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Tag matches the app version
+        run: desktop/scripts/set-version.sh --check "$GITHUB_REF_NAME"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Bundle Python
+        run: desktop/scripts/bundle-python.sh
+
+      - name: Install Tauri CLI
+        working-directory: desktop
+        run: npm ci
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: desktop
+          tagName: ${{ github.ref_name }}
+          releaseName: Lute ${{ github.ref_name }}
+          releaseBody: See the commits since the last release for what changed.
+          releaseDraft: true
+          prerelease: false
+          # The bundle config adds the Python built above; the release config
+          # turns on the signed updater files.
+          args: --config src-tauri/tauri.bundle.json --config src-tauri/tauri.release.json
