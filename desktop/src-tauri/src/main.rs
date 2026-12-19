@@ -287,6 +287,19 @@ fn show_error(window: &tauri::WebviewWindow, msg: &str) {
     let _ = window.eval(&js);
 }
 
+/// Version of core Lute (upstream's) in this build, from `lute/__init__.py`.
+const LUTE_CORE_VERSION: &str = env!("LUTE_CORE_VERSION");
+
+/// The core Lute version a release says it contains, from a
+/// `Lute core: X.Y.Z` line in its notes (written by the release workflow).
+fn release_core_version(notes: Option<&str>) -> Option<String> {
+    notes?
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("Lute core:"))
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+}
+
 /// Check GitHub Releases for a newer version of the app and offer to install it.
 ///
 /// Runs once at launch, in release builds only; `LUTE_DISABLE_UPDATES=1` turns
@@ -311,11 +324,24 @@ async fn check_for_update(app: AppHandle) {
         }
     };
 
+    let core_note = match release_core_version(update.body.as_deref()) {
+        Some(core) if core != LUTE_CORE_VERSION => format!(
+            "This update includes a new version of Lute itself ({} → {}), \
+             as well as any fork changes.",
+            LUTE_CORE_VERSION, core
+        ),
+        Some(_) => format!(
+            "Fork changes only: Lute itself stays at {}.",
+            LUTE_CORE_VERSION
+        ),
+        None => String::new(),
+    };
     let prompt = format!(
-        "Lute {} is available (you have {}).\n\n\
+        "Lute Fork {} is available (you have {}).\n\n{}\n\n\
          Install it now? Lute will restart when it's done.",
-        update.version, update.current_version
-    );
+        update.version, update.current_version, core_note
+    )
+    .replace("\n\n\n\n", "\n\n");
     let dialog_app = app.clone();
     app.dialog()
         .message(prompt)
@@ -340,7 +366,8 @@ async fn install_update(app: AppHandle, update: tauri_plugin_updater::Update) {
     let bytes = match update.download(|_, _| {}, || {}).await {
         Ok(b) => b,
         Err(e) => {
-            update_failed(&app, &format!("The download failed: {}", e));
+            // The server is still running, so Lute carries on as it was.
+            update_failed(&app, &format!("The download failed: {}", e), false);
             return;
         }
     };
@@ -350,22 +377,31 @@ async fn install_update(app: AppHandle, update: tauri_plugin_updater::Update) {
     // On Windows this launches the installer and exits the app; the installer
     // restarts it. On macOS and Linux it replaces the app in place.
     if let Err(e) = update.install(bytes) {
-        update_failed(&app, &format!("Installing failed: {}", e));
+        update_failed(&app, &format!("Installing failed: {}", e), true);
         return;
     }
     app.restart();
 }
 
-/// Report a failed update. The server may already be stopped, so the app
-/// restarts afterwards to bring it back.
-fn update_failed(app: &AppHandle, msg: &str) {
+/// Report a failed update. With `restart`, the app restarts afterwards to
+/// bring back the server, which was stopped before installing.
+fn update_failed(app: &AppHandle, msg: &str, restart: bool) {
     eprintln!("Update failed: {}", msg);
     let restart_app = app.clone();
+    let next = if restart {
+        "Lute will restart on the current version."
+    } else {
+        "Lute will try again next time it starts."
+    };
     app.dialog()
-        .message(format!("{}\n\nLute will restart on the current version.", msg))
+        .message(format!("{}\n\n{}", msg, next))
         .title("Update failed")
         .kind(MessageDialogKind::Error)
-        .show(move |_| restart_app.restart());
+        .show(move |_| {
+            if restart {
+                restart_app.restart();
+            }
+        });
 }
 
 /// Kill the spawned Lute server, if one is running. Idempotent.
@@ -402,7 +438,7 @@ fn main() {
                 "main",
                 WebviewUrl::App("index.html".into()),
             )
-            .title("Lute")
+            .title("Lute Fork")
             .inner_size(1200.0, 820.0)
             .min_inner_size(800.0, 600.0)
             .initialization_script(INIT_SCRIPT)
@@ -488,4 +524,27 @@ fn main() {
             RunEvent::ExitRequested { .. } | RunEvent::Exit => kill_server(app_handle),
             _ => {}
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_core_version_from_release_notes() {
+        let notes = "Lute Fork 1.1.0\n\nLute core: 3.10.4\n\nChanges: ...";
+        assert_eq!(release_core_version(Some(notes)).as_deref(), Some("3.10.4"));
+    }
+
+    #[test]
+    fn no_core_version_without_the_line() {
+        assert_eq!(release_core_version(Some("Just some notes")), None);
+        assert_eq!(release_core_version(Some("Lute core:   ")), None);
+        assert_eq!(release_core_version(None), None);
+    }
+
+    #[test]
+    fn build_records_core_version() {
+        assert!(LUTE_CORE_VERSION.chars().next().unwrap().is_ascii_digit());
+    }
 }

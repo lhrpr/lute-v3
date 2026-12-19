@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Set the version of Lute and the desktop app in every place it's recorded.
+# Set this fork's version in every place it's recorded.
 #
-#   desktop/scripts/set-version.sh 3.10.4
-#   desktop/scripts/set-version.sh --check v3.10.4   # exit 1 unless all match
+#   desktop/scripts/set-version.sh 1.0.1
+#   desktop/scripts/set-version.sh --check fork-v1.0.1   # exit 1 unless all match
 #
-# The updater compares the app's version (tauri.conf.json) with the latest
-# release's, so a release tag must match it.  --check is what the release
-# workflow runs against the tag.
+# The fork has its own version line, separate from Lute's: lute/__init__.py
+# keeps upstream's version (the core Lute the fork is built on) and is never
+# changed here.  The fork version lives in lute/fork_version.py and the
+# desktop app (tauri.conf.json, Cargo.toml, package.json).  The updater
+# compares the app's version with the latest release's, so a release tag
+# (fork-vX.Y.Z) must match it; --check is what the release workflow runs.
 
 set -euo pipefail
 
@@ -14,21 +17,26 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DESKTOP_DIR="$(dirname "$SCRIPT_DIR")"
 REPO_ROOT="$(dirname "$DESKTOP_DIR")"
 
-INIT="$REPO_ROOT/lute/__init__.py"
+FORK_PY="$REPO_ROOT/lute/fork_version.py"
 TAURI_CONF="$DESKTOP_DIR/src-tauri/tauri.conf.json"
 CARGO_TOML="$DESKTOP_DIR/src-tauri/Cargo.toml"
 PACKAGE_JSON="$DESKTOP_DIR/package.json"
 
 current_versions() {
-  echo "lute/__init__.py       $(sed -nE 's/^__version__ = "(.*)"/\1/p' "$INIT")"
+  echo "lute/fork_version.py   $(sed -nE 's/^__fork_version__ = "(.*)"/\1/p' "$FORK_PY")"
   echo "tauri.conf.json        $(node -p "require('$TAURI_CONF').version")"
   echo "Cargo.toml             $(awk -F'"' '/^version = /{print $2; exit}' "$CARGO_TOML")"
   echo "package.json           $(node -p "require('$PACKAGE_JSON').version")"
 }
 
+# Accept 1.2.3, v1.2.3 or fork-v1.2.3.
+strip_prefix() {
+  local v="${1#fork-}"
+  echo "${v#v}"
+}
+
 if [ "${1:-}" = "--check" ]; then
-  want="${2:?usage: set-version.sh --check <version or tag>}"
-  want="${want#v}"
+  want="$(strip_prefix "${2:?usage: set-version.sh --check <version or tag>}")"
   bad=0
   while read -r file version; do
     if [ "$version" != "$want" ]; then
@@ -40,22 +48,19 @@ if [ "${1:-}" = "--check" ]; then
     echo "Run desktop/scripts/set-version.sh $want and commit." >&2
     exit 1
   fi
-  echo "All versions are $want"
+  echo "All fork versions are $want"
   exit 0
 fi
 
-version="${1:-}"
-version="${version#v}"
-if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+version="$(strip_prefix "${1:-}")"
+if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "usage: set-version.sh <major.minor.patch>   (now:)" >&2
   current_versions >&2
   exit 1
 fi
 
-# Portable in-place sed (BSD and GNU).
-sedi() { sed -E "$1" "$2" >"$2.tmp" && mv "$2.tmp" "$2"; }
-
-sedi "s/^__version__ = \".*\"/__version__ = \"$version\"/" "$INIT"
+sed -E "s/^__fork_version__ = \".*\"/__fork_version__ = \"$version\"/" "$FORK_PY" >"$FORK_PY.tmp" &&
+  mv "$FORK_PY.tmp" "$FORK_PY"
 # Only the first `version =` line: the [package] one.
 awk -v v="$version" '!done && /^version = /{print "version = \"" v "\""; done=1; next} {print}' \
   "$CARGO_TOML" >"$CARGO_TOML.tmp" && mv "$CARGO_TOML.tmp" "$CARGO_TOML"
@@ -66,6 +71,7 @@ V="$version" node -e '
     j.version = process.env.V;
     fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n");
   }' "$TAURI_CONF" "$PACKAGE_JSON"
+
 # Lock files record the package's own version too.
 (cd "$DESKTOP_DIR" && npm install --package-lock-only --ignore-scripts --silent)
 (cd "$DESKTOP_DIR/src-tauri" && cargo metadata --format-version 1 --offline >/dev/null)

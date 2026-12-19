@@ -1,6 +1,7 @@
-# Lute Desktop (Tauri)
+# Lute Fork desktop app (Tauri)
 
-A native desktop shell for Lute v3. It launches the normal Lute Flask server on
+**Lute Fork** is the desktop app for this fork of Lute v3 (lhrpr/lute-v3). It's
+a native desktop shell for Lute v3. It launches the normal Lute Flask server on
 a private local port and shows it in a native window — no browser needed. It can
 also connect to a **remote** Lute server instead, so the same app can act as a
 native client for a self-hosted instance.
@@ -101,7 +102,7 @@ The bundled app:
   `Lute3` folder (macOS: `~/Library/Application Support/Lute3`), so an
   existing database is picked up;
 - writes the server's output to `server.log` in the app log dir (macOS:
-  `~/Library/Logs/org.lute.desktop/`);
+  `~/Library/Logs/io.github.lhrpr.lute/`);
 - runs Python with `-I`, so `PYTHON*` env vars and user site-packages can't
   change what it runs. Set `LUTE_PYTHON` to use another Python anyway.
 
@@ -163,25 +164,45 @@ It asks for a password. Then:
    installed apps can never update again**; users would have to reinstall a
    build with a new public key.
 
+### Versions: the fork's and Lute's
+
+The fork has **its own version line, separate from Lute's**, so its releases
+can't be mistaken for (or collide with) upstream Lute releases:
+
+- **Lute core version** (`lute/__init__.py`, e.g. 3.10.3): upstream's, never
+  edited in this fork. It says which core Lute the fork is built on and only
+  changes when an upstream release is merged in.
+- **Fork version** (`lute/fork_version.py` and the desktop app's
+  `tauri.conf.json`, `Cargo.toml`, `package.json`, e.g. 1.0.0): this fork's
+  releases. `set-version.sh` sets all of them; it never touches Lute's.
+
+Both are shown together: Lute's startup message and its *Version and software
+info* page say `3.10.3 (fork 1.0.0)`, and `/info` returns both. Releases are
+tagged `fork-vX.Y.Z` and titled "Lute Fork X.Y.Z (Lute 3.10.3)", and their
+notes carry a `Lute core: 3.10.3` line. The update dialog compares that line
+with the core Lute it was built with and says either *"This update includes a
+new version of Lute itself (3.10.3 → 3.10.4)"* or *"Fork changes only"*. Keep
+the line when editing a draft release's notes.
+
 ### Making a release
 
 ```bash
-desktop/scripts/set-version.sh 3.10.4   # lute/__init__.py, tauri.conf.json, Cargo.toml, package.json + locks
-git commit -am "Release 3.10.4"
-git tag v3.10.4
-git push origin HEAD v3.10.4
+desktop/scripts/set-version.sh 1.0.1   # fork version only; Lute's stays upstream's
+git commit -am "Release fork 1.0.1"
+git tag fork-v1.0.1
+git push origin HEAD fork-v1.0.1
 ```
 
 The `release` workflow (`.github/workflows/release.yml`) checks the tag matches
-the version, builds the self-contained app on macOS (Apple silicon and Intel)
+the fork version, builds the self-contained app on macOS (Apple silicon and Intel)
 and Windows, and attaches the installers, the signed updater files and
 `latest.json` to a **draft** release. Check it, then publish it: installed apps
 only see published releases.
 
-Versions must go up: the updater only installs a version newer than the
-running one, so never reuse a number or go backwards. This fork started from
-upstream's 3.10.3; avoid pre-release suffixes like `3.10.4-mod`, which sort
-*below* `3.10.4`.
+Fork versions must go up: the updater only installs a version newer than the
+running one, so never reuse a number or go backwards. Bump the minor version
+(1.1.0) when merging a new upstream Lute, the patch (1.0.1) for fork-only fixes.
+Upstream's own tags (`3.10.3`, no prefix) never trigger the workflow.
 
 On macOS the app isn't notarized, so the first install still needs right-click
 → Open; updates installed by the app itself don't.
@@ -199,9 +220,9 @@ either:
   ```
 
   The app config dir is:
-  - macOS: `~/Library/Application Support/org.lute.desktop/config.json`
-  - Linux: `~/.config/org.lute.desktop/config.json`
-  - Windows: `%APPDATA%\org.lute.desktop\config.json`
+  - macOS: `~/Library/Application Support/io.github.lhrpr.lute/config.json`
+  - Linux: `~/.config/io.github.lhrpr.lute/config.json`
+  - Windows: `%APPDATA%\io.github.lhrpr.lute\config.json`
 
 When a remote URL is set, no local server is started. This is the basis for a
 multi-device setup (phone/tablet/laptop all pointing at one server) — note the

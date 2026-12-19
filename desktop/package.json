@@ -1,6 +1,6 @@
 {
   "name": "lute-desktop",
-  "version": "3.10.3",
+  "version": "1.0.0",
   "private": true,
   "description": "Tauri desktop shell for Lute v3",
   "scripts": {

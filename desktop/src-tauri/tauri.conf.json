@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Lute",
-  "version": "3.10.3",
-  "identifier": "org.lute.desktop",
+  "productName": "Lute Fork",
+  "version": "1.0.0",
+  "identifier": "io.github.lhrpr.lute",
   "build": {
     "frontendDist": "../ui"
   },

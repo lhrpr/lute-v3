@@ -32,6 +32,7 @@ from lute.db.data_cleanup import clean_data
 from lute.backup.service import Service as BackupService
 from lute.db.demo import Service as DemoService
 import lute.utils.formutils
+import lute.fork_version
 
 from lute.parse.registry import init_parser_plugins, supported_parsers
 
@@ -239,7 +240,7 @@ def _add_base_routes(app, app_config):
         ac = current_app.env_config
         return render_template(
             "version.html",
-            version=lute.__version__,
+            version=lute.fork_version.display_version(),
             datapath=ac.datapath,
             database=ac.dbfilename,
             is_docker=ac.is_docker,
@@ -257,6 +258,7 @@ def _add_base_routes(app, app_config):
         """
         ret = {
             "version": lute.__version__,
+            "fork_version": lute.fork_version.__fork_version__,
             "datapath": current_app.config["DATAPATH"],
             "database": current_app.config["DATABASE"],
         }
@@ -285,7 +287,7 @@ def _add_base_routes(app, app_config):
             render_template(
                 "errors/500_error.html",
                 exception_info=exception_info,
-                version=lute.__version__,
+                version=lute.fork_version.display_version(),
                 platform=platform.platform(),
                 is_docker=current_app.env_config.is_docker,
             ),
@@ -298,7 +300,7 @@ def _add_base_routes(app, app_config):
         return (
             render_template(
                 "errors/404_error.html",
-                version=lute.__version__,
+                version=lute.fork_version.display_version(),
                 requested_url=request.url,
                 referring_page=request.referrer,
             ),

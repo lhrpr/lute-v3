@@ -5,15 +5,18 @@ name: release
 # Publishing the draft is what makes installed apps offer the update: they
 # read releases/latest/download/latest.json, and "latest" skips drafts.
 #
-# To release: desktop/scripts/set-version.sh X.Y.Z, commit, then
-#   git tag vX.Y.Z && git push origin vX.Y.Z
+# Releases are of this fork, numbered separately from Lute itself (see
+# lute/fork_version.py).  To release: desktop/scripts/set-version.sh X.Y.Z,
+# commit, then
+#   git tag fork-vX.Y.Z && git push origin fork-vX.Y.Z
+# Upstream Lute's own tags (3.10.3 etc.) never trigger this.
 #
 # Needs repository secrets TAURI_SIGNING_PRIVATE_KEY and
 # TAURI_SIGNING_PRIVATE_KEY_PASSWORD (see desktop/README.md).
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["fork-v*"]
 
 permissions:
   contents: write
@@ -38,8 +41,14 @@ jobs:
         with:
           submodules: true
 
-      - name: Tag matches the app version
+      - name: Tag matches the fork version
         run: desktop/scripts/set-version.sh --check "$GITHUB_REF_NAME"
+
+      - name: Read versions
+        id: versions
+        run: |
+          echo "fork=${GITHUB_REF_NAME#fork-v}" >> "$GITHUB_OUTPUT"
+          echo "core=$(sed -nE 's/^__version__ = "(.*)"/\1/p' lute/__init__.py)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v4
         with:
@@ -70,8 +79,14 @@ jobs:
         with:
           projectPath: desktop
           tagName: ${{ github.ref_name }}
-          releaseName: Lute ${{ github.ref_name }}
-          releaseBody: See the commits since the last release for what changed.
+          releaseName: Lute Fork ${{ steps.versions.outputs.fork }} (Lute ${{ steps.versions.outputs.core }})
+          # Also the updater's release notes. The app reads the "Lute core:"
+          # line to tell people whether an update brings a new core Lute or
+          # only fork changes, so keep it when editing the draft.
+          releaseBody: |
+            Lute core: ${{ steps.versions.outputs.core }}
+
+            See the commits since the last release for what changed.
           releaseDraft: true
           prerelease: false
           # The bundle config adds the Python built above; the release config
