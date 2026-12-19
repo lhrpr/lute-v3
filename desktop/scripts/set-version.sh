@@ -22,11 +22,16 @@ TAURI_CONF="$DESKTOP_DIR/src-tauri/tauri.conf.json"
 CARGO_TOML="$DESKTOP_DIR/src-tauri/Cargo.toml"
 PACKAGE_JSON="$DESKTOP_DIR/package.json"
 
+# Node on Windows can't open Git Bash paths (/d/a/...); give it D:/a/... ones.
+nodepath() {
+  if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else echo "$1"; fi
+}
+
 current_versions() {
   echo "lute/fork_version.py   $(sed -nE 's/^__fork_version__ = "(.*)"/\1/p' "$FORK_PY")"
-  echo "tauri.conf.json        $(node -p "require('$TAURI_CONF').version")"
+  echo "tauri.conf.json        $(node -p "require('$(nodepath "$TAURI_CONF")').version")"
   echo "Cargo.toml             $(awk -F'"' '/^version = /{print $2; exit}' "$CARGO_TOML")"
-  echo "package.json           $(node -p "require('$PACKAGE_JSON').version")"
+  echo "package.json           $(node -p "require('$(nodepath "$PACKAGE_JSON")').version")"
 }
 
 # Accept 1.2.3, v1.2.3 or fork-v1.2.3.
@@ -70,7 +75,7 @@ V="$version" node -e '
     const j = JSON.parse(fs.readFileSync(f, "utf8"));
     j.version = process.env.V;
     fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n");
-  }' "$TAURI_CONF" "$PACKAGE_JSON"
+  }' "$(nodepath "$TAURI_CONF")" "$(nodepath "$PACKAGE_JSON")"
 
 # Lock files record the package's own version too.
 (cd "$DESKTOP_DIR" && npm install --package-lock-only --ignore-scripts --silent)
