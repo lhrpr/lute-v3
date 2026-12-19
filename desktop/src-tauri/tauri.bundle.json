@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBuildCommand": "bash scripts/bundle-python.sh"
+  },
+  "bundle": {
+    "resources": {
+      "python/": "python/"
+    }
+  }
+}

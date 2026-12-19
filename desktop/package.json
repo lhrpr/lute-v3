@@ -6,7 +6,9 @@
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev",
-    "build": "tauri build",
+    "build": "tauri build --config src-tauri/tauri.bundle.json",
+    "build:lite": "tauri build",
+    "bundle-python": "bash scripts/bundle-python.sh",
     "icon": "tauri icon"
   },
   "devDependencies": {

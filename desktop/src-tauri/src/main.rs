@@ -125,6 +125,106 @@ fn find_python(root: &PathBuf) -> String {
     }
 }
 
+/// The Python runtime shipped inside the app (built by
+/// `scripts/bundle-python.sh`), if this build has one.
+fn bundled_python(app: &AppHandle) -> Option<PathBuf> {
+    let dir = app.path().resource_dir().ok()?.join("python");
+    #[cfg(windows)]
+    let exe = dir.join("python.exe");
+    #[cfg(not(windows))]
+    let exe = dir.join("bin").join("python3");
+    exe.exists().then_some(exe)
+}
+
+/// Contents of the config file the bundled app writes on first launch: the
+/// same as Lute's `config.yml.prod`, so data lives in Lute's usual
+/// platformdirs folder and an existing database is picked up.
+const BUNDLED_CONFIG: &str = "\
+# Lute config for the desktop app. Edit to move data (DATAPATH) or set a
+# default backup folder (BACKUP_PATH); see config.yml.example in Lute.
+ENV: prod
+DBNAME: lute.db
+";
+
+/// Path of the Lute config file the bundled app uses, creating it if needed.
+///
+/// Lute's default config lives inside its own package folder, which is
+/// read-only in a signed app and replaced on every update, so the bundled
+/// app keeps its config in the app config dir and passes `--config`.
+fn bundled_config(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| format!("No app config folder: {}", e))?;
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| format!("Could not create {}: {}", dir.display(), e))?;
+    let path = dir.join("lute.yml");
+    if !path.exists() {
+        std::fs::write(&path, BUNDLED_CONFIG)
+            .map_err(|e| format!("Could not write {}: {}", path.display(), e))?;
+    }
+    Ok(path)
+}
+
+/// Build the command that starts the Lute server on `port`.
+///
+/// Uses the bundled Python when the app has one (unless `LUTE_PYTHON` is set),
+/// otherwise a Python environment on the machine running the repo checkout.
+/// Returns the command and a description of the Python for error messages.
+fn server_command(app: &AppHandle, port: u16) -> Result<(Command, String), String> {
+    let port = port.to_string();
+    let use_bundled = std::env::var("LUTE_PYTHON")
+        .map(|p| p.trim().is_empty())
+        .unwrap_or(true);
+
+    if let (true, Some(python)) = (use_bundled, bundled_python(app)) {
+        let config = bundled_config(app)?;
+        let mut cmd = Command::new(&python);
+        // -I: ignore PYTHON* env vars and the user's site-packages, so nothing
+        // on the machine can change which code the bundled app runs.
+        cmd.arg("-I")
+            .args(["-m", "lute.main", "--local", "--port", &port, "--config"])
+            .arg(&config)
+            .current_dir(python.parent().unwrap_or(&python));
+
+        // The server's output goes to a log file, as there's no terminal.
+        if let Ok(log_dir) = app.path().app_log_dir() {
+            if std::fs::create_dir_all(&log_dir).is_ok() {
+                if let Ok(log) = std::fs::File::create(log_dir.join("server.log")) {
+                    if let Ok(err) = log.try_clone() {
+                        cmd.stdout(log).stderr(err);
+                    }
+                }
+            }
+        }
+
+        // Don't open a console window for python.exe.
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+
+        return Ok((cmd, python.to_string_lossy().into_owned()));
+    }
+
+    let root = lute_root();
+    let python = find_python(&root);
+    let mut cmd = Command::new(&python);
+    cmd.args(["-m", "lute.main", "--local", "--port", &port])
+        .current_dir(&root);
+    Ok((cmd, python))
+}
+
+/// Where to tell the user to look when the server fails.
+fn log_hint(app: &AppHandle) -> String {
+    match (bundled_python(app), app.path().app_log_dir()) {
+        (Some(_), Ok(dir)) => format!("See {}", dir.join("server.log").display()),
+        _ => "Check the terminal output for errors.".to_string(),
+    }
+}
+
 /// Pick a free TCP port on localhost by binding to port 0 and reading it back.
 fn free_port() -> u16 {
     TcpListener::bind("127.0.0.1:0")
@@ -249,14 +349,16 @@ fn main() {
                     return;
                 }
 
-                let root = lute_root();
-                let python = find_python(&root);
                 let port = free_port();
+                let (mut cmd, python) = match server_command(&thread_handle, port) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        show_error(&win, &format!("Could not start the Lute server.\n\n{}", e));
+                        return;
+                    }
+                };
 
-                let spawn_result = Command::new(&python)
-                    .args(["-m", "lute.main", "--local", "--port", &port.to_string()])
-                    .current_dir(&root)
-                    .spawn();
+                let spawn_result = cmd.spawn();
 
                 match spawn_result {
                     Ok(child) => {
@@ -283,8 +385,10 @@ fn main() {
                 } else {
                     show_error(
                         &win,
-                        "The Lute server did not become ready in time. \
-                         Check the terminal output for errors.",
+                        &format!(
+                            "The Lute server did not become ready in time. {}",
+                            log_hint(&thread_handle)
+                        ),
                     );
                 }
             });

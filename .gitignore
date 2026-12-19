@@ -154,6 +154,8 @@ cython_debug/
 
 desktop/node_modules/
 desktop/src-tauri/target/
+# Bundled Python runtime, built by desktop/scripts/bundle-python.sh
+desktop/src-tauri/python/
 desktop/src-tauri/gen/
 
 ##########################
