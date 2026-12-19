@@ -26,7 +26,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDZBRTAxQ0FEOTUyRDE0NjUKUldSbEZDMlZyUnpnYWxRb0tIY1NXbFZJUDEvTGs5RkxVazNNdk1MOUJVWlRWNFVHMCs3dXdqVkkK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDMwODExNjkxNDY5RDYxRjMKUldUellaMUdrUmFCTUYyMXU3c0duTSttbGhlcFNsZGdRS0VWUk16SStFbEg1Q3ZxKy9qVlZ6UWQK",
       "endpoints": [
         "https://github.com/lhrpr/lute-v3/releases/latest/download/latest.json"
       ],
