@@ -77,6 +77,23 @@ SITE="$STDLIB/site-packages"
 # config.yml (which may hold API keys).  The app always passes --config.
 rm -f "$SITE/lute/config/config.yml"
 
+# Give every file an ASCII name.  The macOS .dmg stores names in another
+# Unicode form (NFD) than the one the app was signed with, so a name like
+# merlí_series_description.txt (in language_defs) breaks the signature of the
+# installed app.  Lute finds those files by globbing, so the name is free.
+"$PY" -I - "$INSTALLED" <<'PYEOF'
+import os, sys, unicodedata
+for root, dirs, files in os.walk(sys.argv[1], topdown=False):
+    for name in files + dirs:
+        if name.isascii():
+            continue
+        new = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+        if not new or os.path.exists(os.path.join(root, new)):
+            sys.exit(f"Can't give {os.path.join(root, name)} an ASCII name")
+        os.rename(os.path.join(root, name), os.path.join(root, new))
+        print(f"  renamed {name} -> {new}")
+PYEOF
+
 # Parts of the standard library and tooling the server never touches.
 for d in test idlelib tkinter turtledemo ensurepip lib2to3 pydoc_data; do
   rm -rf "${STDLIB:?}/$d"
