@@ -125,9 +125,17 @@ environment with Lute available; point it at one with `LUTE_PYTHON` (and
   prompted), or skip the DMG with `npm run build -- --bundles app` and
   distribute the `.app` (e.g. zipped). Detach a stale volume first with
   `hdiutil detach /Volumes/Lute -force` if one is mounted.
-- **macOS "app is damaged / unidentified developer"**: the app is unsigned.
-  Right-click the app → Open (once), or `xattr -dr com.apple.quarantine Lute.app`.
-  Proper distribution needs an Apple Developer ID signature + notarization.
+- **macOS "app is damaged"**: the app's signature doesn't cover the whole
+  bundle. `bundle.macOS.signingIdentity` is `"-"` so Tauri signs the whole app
+  locally (ad hoc); without it only the main binary carries the linker's
+  signature, and a downloaded (quarantined) copy is reported as damaged with
+  no way to open it. Check a build with
+  `codesign --verify --deep --strict "Lute Fork.app"`. For a copy that's
+  already damaged: `xattr -cr "/Applications/Lute Fork.app"`.
+- **macOS "Apple could not verify..."**: expected for an ad-hoc signed app
+  that isn't notarized. Open it once from System Settings → Privacy &
+  Security → **Open Anyway**. Avoiding this needs an Apple Developer ID
+  signature and notarization.
 
 ## Updates and releases
 
@@ -204,8 +212,9 @@ running one, so never reuse a number or go backwards. Bump the minor version
 (1.1.0) when merging a new upstream Lute, the patch (1.0.1) for fork-only fixes.
 Upstream's own tags (`3.10.3`, no prefix) never trigger the workflow.
 
-On macOS the app isn't notarized, so the first install still needs right-click
-→ Open; updates installed by the app itself don't.
+On macOS the app isn't notarized, so the first time it's opened macOS says it
+can't verify it: open it from System Settings → Privacy & Security → **Open
+Anyway**. Updates installed by the app itself don't ask again.
 
 ## Connecting to a remote Lute server
 
