@@ -1,6 +1,6 @@
 [package]
 name = "lute-desktop"
-version = "1.0.0"
+version = "1.0.1"
 description = "Lute v3 desktop shell"
 authors = ["Lute contributors"]
 edition = "2021"

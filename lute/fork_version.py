@@ -10,7 +10,7 @@ with or look like upstream releases.
 
 import lute
 
-__fork_version__ = "1.0.0"
+__fork_version__ = "1.0.1"
 
 
 def display_version():
